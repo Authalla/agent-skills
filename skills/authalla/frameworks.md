@@ -109,7 +109,7 @@ const oidcConfig = {
 }
 ```
 
-The app is a public client, so it has no secret. The library uses PKCE by default. Add the app's origin to the tenant's allowed origins, as in step 7 of [SKILL.md](SKILL.md). Protect routes with a component that calls `signinRedirect()` when `useAuth().isAuthenticated` is false.
+The app is a public client, so it has no secret. The library uses PKCE by default. Add the app's origin to the tenant's allowed origins, as in step 4 of [SKILL.md](SKILL.md). Protect routes with a component that calls `signinRedirect()` when `useAuth().isAuthenticated` is false.
 
 ## Go (coreos/go-oidc + golang.org/x/oauth2)
 

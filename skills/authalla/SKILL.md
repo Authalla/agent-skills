@@ -18,14 +18,12 @@ The tools' schemas describe every parameter. This file gives the order of the st
 
 - It changes Authalla only through the Authalla MCP tools, in the account the user signed in to.
 - It changes the user's code only after they confirm the approach, and asks before it adds dependencies.
-- It keeps secrets out of code, chat and committed files (step 7).
+- It keeps secrets out of code, chat and committed files (step 4).
 - It runs commands only through the agent's normal permission prompts. It grants itself no tools.
 
 ## Steps
 
-Get sign-in working first. Do steps 1, 2, 7, 8 and 9, then summarize (step 10).
-
-Steps 3 to 6 are optional: branding, a custom domain, a sender address and social login. Offer them once sign-in works, and skip any the user declines. Do one earlier only if the user asked for it.
+Get sign-in working first (steps 1 to 6). Then offer the optional setup in step 7. Do a part of step 7 earlier only if the user asked for it.
 
 ### 1. Connect the Authalla MCP server
 
@@ -62,87 +60,26 @@ Then compare `get_tenant` with what the user wants, and correct it with `update_
 
 - **Registration.** Users can sign up themselves, or someone must create them first with `create_user`.
 - **Product name.** Users see this name in sign-in emails, such as `Acme`. If it isn't set, they see the tenant's name.
-- **Authentication methods.** The methods are `magic_link` and `passkeys`. `magic_link` sends one email with a one-time code and a link. `auth_methods` replaces the whole list. With an empty list, users can sign in only through a connection, which is social login or enterprise SSO. Social login is not a method. It works while the tenant has an enabled connection (step 6).
+- **Authentication methods.** The methods are `magic_link` and `passkeys`. `magic_link` sends one email with a one-time code and a link. `auth_methods` replaces the whole list. With an empty list, users can sign in only through a connection, which is social login or enterprise SSO. Social login is not a method. It works while the tenant has an enabled connection (step 7).
 
 If users are moving from another provider, create them with `create_user`. To keep their old user IDs, provision them through SCIM instead. Apps receive SCIM's `externalId` as the `external_id` claim if the app allows and requests the `external_id` scope. See https://docs.authalla.com/docs/scim.
 
 **Done when** you have the tenant's ID, and its registration, product name and methods are what the user asked for.
 
-### 3. Branding
+### 3. Agree the approach
 
-Ask the user for their colors as hex values. Don't take them from the user's website.
+Read [integration.md](integration.md) and do its sections 1 and 2: read the codebase, then propose an approach. The library you choose decides the redirect URI, so settle it before you create the app.
 
-`get_theme` shows the current theme. `update_theme` changes only the fields you pass:
+**Done when** the user has confirmed the approach, and you know:
 
-- **Colors.** Set the brand color, page background and card background. For separate dark mode colors, set `color_mode` to `light_dark` and pass the `dark_*` fields.
-- **Corner style and font.**
-- **Default language.** It applies to the sign-in pages and emails. An app's `ui_locales` overrides it.
+- the library
+- the application type, from the table in step 4
+- the redirect URI and logout URI, exactly as the library sends them
+- the local URL and port the app runs on
 
-To add a logo or tab icon:
+### 4. Create the app
 
-1. Call `create_logo_upload_url`.
-2. Upload the file with the `curl` command it returns.
-3. Pass the returned URL to `update_theme`, as `logo_url` for a logo or `icon_url` for a tab icon.
-
-You can also pass the URL of a public https image. SVG is not accepted.
-
-Reference: https://docs.authalla.com/docs/branding
-
-**Done when** `get_theme` shows the colors, logo and tab icon the user gave you.
-
-### 4. Custom domain
-
-A custom domain, such as `auth.example.com`, serves the sign-in pages and OAuth2 endpoints. It also becomes the **issuer**, so the `iss` claim and discovery URL change to it. A tenant can have one custom domain. Use a subdomain, because the apex of a domain usually can't have a CNAME record.
-
-1. Call `create_custom_domain` with the domain and tenant. It returns a CNAME record.
-2. Show the user the record and ask which DNS provider they use. Any proxy or CDN setting on the record must be off, because Authalla issues the certificate itself. In Cloudflare, that setting is "DNS only", with a grey cloud.
-3. When the user has added the record, call `verify_custom_domain`, then read `status` with `get_custom_domain`:
-   - `active`: the domain works.
-   - `pending`: the DNS change isn't visible yet. This takes minutes, sometimes hours. Offer to check again.
-   - `error`: the record is wrong or proxied.
-
-If the user finishes this later, use the default issuer, `https://{tenant-id}.authalla.com`, in the integration. Tell them what switching later involves:
-
-- They have to change the issuer in the app's config.
-- Passkeys work only on the host where they were created, so passkeys created on `{tenant-id}.authalla.com` stop working.
-- Sessions don't carry over, so everyone has to sign in again.
-
-For these reasons, they should add the domain before real users sign up.
-
-Reference: https://docs.authalla.com/docs/tenant-custom-domains
-
-**Done when** the status is `active`, or the user chose to finish it later.
-
-### 5. Sender address
-
-Sign-in emails come from `noreply@authalla-mail.com` until the tenant has its own **sender address**, such as `hi@example.com`. Sender addresses belong to the account, so several tenants can use the same one. The display name in the emails is the tenant's product name (step 2).
-
-1. Call `add_sender_address` with the address. It returns DNS records for the domain: a `_authalla` TXT record that proves ownership, and the SPF, DKIM and DMARC records that authenticate its mail.
-2. Show the user the records exactly as returned. Explain that the names are relative to the domain, so `_authalla` on `example.com` is `_authalla.example.com`.
-3. When the user has added the records, call `verify_sender_address`. It returns `verified` or `pending`, and a `Found` state for each record. If any are missing, ask the user to check those records, then verify again.
-4. When the status is `verified`, call `set_tenant_sender_address` with the tenant and address.
-
-Reference: https://docs.authalla.com/docs/custom-email
-
-**Done when** the tenant sends from the address, or the user chose to finish verification later.
-
-### 6. Social login
-
-The providers are `google`, `github`, `microsoft`, `facebook`, `linkedin`, `x` and `discord`. A tenant can have one connection per provider. For each provider the user picks:
-
-1. Call `get_social_login_redirect_uri` and give the user the URL. They register it in the provider's developer console as the OAuth redirect or callback URL, and get a client ID and secret.
-2. Ask whether they want to share the client secret in chat.
-3. Call `create_social_login` with `provider_type` and `client_id`, and the secret if they shared it. Without the secret, the social login is created disabled. The response then has a dashboard link where the user pastes the secret and enables it.
-
-Enterprise SSO connects a company's own OIDC or SAML identity provider, chosen by email domain. It is set up only in the dashboard.
-
-Reference for both: https://docs.authalla.com/docs/sso-connections
-
-**Done when** `list_social_logins` shows each chosen provider with status `active`, or the user chose to finish it in the dashboard.
-
-### 7. Create the app
-
-Ask what kind of application it is, and its URLs:
+Choose the type by what you agreed in step 3:
 
 | Application | `application_type` | Client |
 | --- | --- | --- |
@@ -175,13 +112,13 @@ If the secret is lost, `add_app_secret` issues another.
 - For a confidential app, the secret is in a git-ignored local env file (development), or the user has saved it (production).
 - For a `spa`, `list_allowed_origins` shows the origin of this app.
 
-### 8. Implement the integration
+### 5. Write the integration
 
-Read [integration.md](integration.md) and follow it. It covers analyzing the codebase, writing the code under Authalla's OAuth 2.1 security policy, and auditing the result.
+Do sections 3 to 5 of [integration.md](integration.md): read the discovery document, write the code and audit it.
 
 **Done when** the security audit in integration.md passes.
 
-### 9. Prove that sign-in works
+### 6. Prove that sign-in works
 
 1. Start the app and request a protected page or the sign-in route. Check that the redirect goes to the issuer's authorization endpoint with the app's `client_id` and `redirect_uri`, `code_challenge_method=S256`, `state` and `nonce`.
 2. Ask the user to sign in through the app in their browser, then sign out. End your turn and wait for the result. The dashboard's onboarding page, https://app.authalla.com/onboarding, shows each step as it happens and why one failed.
@@ -189,7 +126,84 @@ Read [integration.md](integration.md) and follow it. It covers analyzing the cod
 
 **Done when** the user has signed in through the app, sees their own account in it, and has signed out. If they can't test now, say in the summary that sign-in is untested.
 
-### 10. Summarize
+### 7. Offer the optional setup
+
+Ask which of these the user wants: branding, a custom domain, a sender address or social login. Skip the rest.
+
+#### Branding
+
+Ask the user for their colors as hex values. Don't take them from the user's website.
+
+`get_theme` shows the current theme. `update_theme` changes only the fields you pass:
+
+- **Colors.** Set the brand color, page background and card background. For separate dark mode colors, set `color_mode` to `light_dark` and pass the `dark_*` fields.
+- **Corner style and font.**
+- **Default language.** It applies to the sign-in pages and emails. An app's `ui_locales` overrides it.
+
+To add a logo or tab icon:
+
+1. Call `create_logo_upload_url`.
+2. Upload the file with the `curl` command it returns.
+3. Pass the returned URL to `update_theme`, as `logo_url` for a logo or `icon_url` for a tab icon.
+
+You can also pass the URL of a public https image. SVG is not accepted.
+
+Reference: https://docs.authalla.com/docs/branding
+
+**Done when** `get_theme` shows the colors, logo and tab icon the user gave you.
+
+#### Custom domain
+
+A custom domain, such as `auth.example.com`, serves the sign-in pages and OAuth2 endpoints. It also becomes the **issuer**, so the `iss` claim and discovery URL change to it. A tenant can have one custom domain. Use a subdomain, because the apex of a domain usually can't have a CNAME record.
+
+Before you create the domain, tell the user what the switch does to an app that already has users:
+
+- Passkeys work only on the host where they were created, so passkeys created on `{tenant-id}.authalla.com` stop working.
+- Sessions don't carry over, so everyone has to sign in again.
+
+For these reasons, they should add the domain before real users sign up.
+
+1. Call `create_custom_domain` with the domain and tenant. It returns a CNAME record.
+2. Show the user the record and ask which DNS provider they use. Any proxy or CDN setting on the record must be off, because Authalla issues the certificate itself. In Cloudflare, that setting is "DNS only", with a grey cloud.
+3. When the user has added the record, call `verify_custom_domain`, then read `status` with `get_custom_domain`:
+   - `active`: the domain works.
+   - `pending`: the DNS change isn't visible yet. This takes minutes, sometimes hours. Offer to check again.
+   - `error`: the record is wrong or proxied.
+
+When the status is `active`, change the issuer in the app's config to `https://{custom domain}`, then repeat step 6. Until then, leave the app on its current issuer.
+
+Reference: https://docs.authalla.com/docs/tenant-custom-domains
+
+**Done when** the status is `active` and sign-in works with the new issuer, or the user chose to finish it later.
+
+#### Sender address
+
+Sign-in emails come from `noreply@authalla-mail.com` until the tenant has its own **sender address**, such as `hi@example.com`. Sender addresses belong to the account, so several tenants can use the same one. The display name in the emails is the tenant's product name (step 2).
+
+1. Call `add_sender_address` with the address. It returns DNS records for the domain: a `_authalla` TXT record that proves ownership, and the SPF, DKIM and DMARC records that authenticate its mail.
+2. Show the user the records exactly as returned. Explain that the names are relative to the domain, so `_authalla` on `example.com` is `_authalla.example.com`.
+3. When the user has added the records, call `verify_sender_address`. It returns `verified` or `pending`, and a `Found` state for each record. If any are missing, ask the user to check those records, then verify again.
+4. When the status is `verified`, call `set_tenant_sender_address` with the tenant and address.
+
+Reference: https://docs.authalla.com/docs/custom-email
+
+**Done when** the tenant sends from the address, or the user chose to finish verification later.
+
+#### Social login
+
+The providers are `google`, `github`, `microsoft`, `facebook`, `linkedin`, `x` and `discord`. A tenant can have one connection per provider. For each provider the user picks:
+
+1. Call `get_social_login_redirect_uri` and give the user the URL. They register it in the provider's developer console as the OAuth redirect or callback URL, and get a client ID and secret.
+2. Ask whether they want to share the client secret in chat.
+3. Call `create_social_login` with `provider_type` and `client_id`, and the secret if they shared it. Without the secret, the social login is created disabled. The response then has a dashboard link where the user pastes the secret and enables it.
+
+Enterprise SSO connects a company's own OIDC or SAML identity provider, chosen by email domain. It is set up only in the dashboard.
+
+Reference for both: https://docs.authalla.com/docs/sso-connections
+
+**Done when** `list_social_logins` shows each chosen provider with status `active`, or the user chose to finish it in the dashboard.
+
+### 8. Summarize
 
 Tell the user:
 
@@ -199,4 +213,3 @@ Tell the user:
 - The files you created or changed, and the environment variables to set.
 - Anything still pending, such as DNS records or a social login secret to paste, and where to finish it.
 - That production needs its own Authalla app, with its production URIs and its own secret.
-- The optional steps you haven't offered yet: branding, a custom domain, a sender address and social login.

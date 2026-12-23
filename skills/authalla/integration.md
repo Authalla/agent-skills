@@ -1,5 +1,7 @@
 # Implement the Authalla integration
 
+Sections 1 and 2 come before you create the app in Authalla (SKILL.md step 4). Sections 3 to 5 come after it.
+
 Read the user's codebase before you write any integration code. Use a maintained OAuth2/OIDC library for the stack, and configure it with the tenant's issuer.
 
 ## Security policy
