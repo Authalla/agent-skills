@@ -1,8 +1,13 @@
 # TypeScript: `@modelcontextprotocol/sdk` with Express
 
-Checked against `@modelcontextprotocol/sdk` 1.30 and `jose` 6. Install `jose` if it's missing.
+This code was checked against `@modelcontextprotocol/sdk` 1.30 and `jose` 6. Install `jose` if it's missing.
 
-Replace `ISSUER` (the tenant's issuer), `RESOURCE` (the identifier), the metadata document (paste what `get_resource_server` returned) and the scopes. Keep the user's existing server setup and tools; only the parts marked below are new.
+Keep the user's existing server setup and tools. Add only the parts marked `New`, and replace these values:
+
+- `ISSUER`: the tenant's issuer
+- `RESOURCE`: the identifier
+- The metadata document: paste what `get_resource_server` returned
+- The scopes
 
 ```ts
 import express from 'express';
@@ -66,7 +71,7 @@ app.post(RESOURCE.pathname, auth, async (req, res) => {
 app.listen(3000);
 ```
 
-The metadata route's path comes from the identifier (`/.well-known/oauth-protected-resource` followed by its path), so it matches the URL `get_resource_server` returned.
+The metadata route's path is `/.well-known/oauth-protected-resource` followed by the identifier's path. It matches the metadata URL that `get_resource_server` returned.
 
 ## Checking a write scope in a tool
 
@@ -84,4 +89,4 @@ server.registerTool('update_deal_stage', {
 });
 ```
 
-`authInfo.extra.sub` is the signed-in user's ID. Use it to scope data to that user.
+`authInfo.extra.sub` is the signed-in user's ID. Use it to return only that user's data.

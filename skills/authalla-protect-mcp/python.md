@@ -1,8 +1,12 @@
 # Python: `mcp` with PyJWT
 
-Checked against `mcp` 2.2 and `PyJWT` 2.14 (install `pyjwt[crypto]`).
+This code was checked against `mcp` 2.2 and `PyJWT` 2.14. Install PyJWT as `pyjwt[crypto]`.
 
-Replace `ISSUER` (the tenant's issuer), `RESOURCE` (the identifier), the server name and the scopes. Keep the user's existing tools.
+Keep the user's existing tools, and replace these values:
+
+- `ISSUER`: the tenant's issuer
+- `RESOURCE`: the identifier
+- The server name and the scopes
 
 ```python
 import jwt
@@ -61,4 +65,4 @@ def update_deal_stage(id: str, stage: str) -> str:
     # ... the tool's existing body
 ```
 
-`token.subject` is the signed-in user's ID. Use it to scope data to that user.
+`token.subject` is the signed-in user's ID. Use it to return only that user's data.
