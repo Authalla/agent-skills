@@ -3,7 +3,7 @@ name: authalla
 description: Add Authalla sign-in to an app. Configures the Authalla tenant (branding, custom domain, sender address, social login), creates the OAuth2 app, then analyzes the codebase and implements an OAuth 2.1 / OIDC integration. Use when adding Authalla login to an app.
 metadata:
   author: authalla
-  version: "2.0.0"
+  version: "2.0.1"
 allowed-tools: Bash, AskUserQuestion, Read, Glob, Grep, Edit, Write
 ---
 
@@ -39,7 +39,7 @@ In Claude Code, run `claude mcp list` and look for an Authalla server (`https://
 
 ### 2. Pick the tenant
 
-`get_me` lists the account's tenants; every account starts with one. Ask which to use, or `create_tenant` for a new one (for example one per environment). A tenant's ID is permanent and is its sign-in address (`https://{id}.authalla.com`), so ask whether the user wants to choose it: an adjective and two nouns such as `brave-otter-lantern`, passed as `id`; omitted, it is random. A new tenant allows sign-ups unless `allow_registration` is false, and signs users in with email and passkeys. Then `select_tenant`, so later tools default to it.
+`get_me` lists the account's tenants; every account starts with one. Ask which to use, or `create_tenant` for a new one (for example one per environment). A tenant's ID is permanent and is its sign-in address (`https://{id}.authalla.com`), so ask whether the user wants to choose it: an adjective and two nouns such as `brave-otter-lantern`, passed as `id`; omitted, it is random. A new tenant allows sign-ups unless `allow_registration` is false, and signs users in with email and passkeys. Pass the chosen tenant's ID as `tenant_id` on every later call that takes one: the server remembers no selection between calls.
 
 Check `get_tenant` against what the user wants and fix it with `update_tenant`:
 
@@ -47,7 +47,7 @@ Check `get_tenant` against what the user wants and fix it with `update_tenant`:
 - **Product name**: the name users see in sign-in emails, such as `Acme`. Unset, they see the tenant's name.
 - **Authentication methods**: `magic_link` (email sign-in: one email with a one-time code and a link) and `passkeys`. `auth_methods` replaces the whole list; an empty list leaves sign-in to connections only (social or enterprise SSO). Social login is not a method; it works while the tenant has an enabled connection (step 6).
 
-**Done when** the tenant is selected and its registration, product name and methods are what the user asked for.
+**Done when** the tenant is chosen and its registration, product name and methods are what the user asked for.
 
 ### 3. Branding
 
@@ -117,7 +117,7 @@ Ask what kind of application it is, and its URLs:
 
 For confidential apps the result contains the **client secret, shown once**. Tell the user to save it now in their secret store. Write it only into a gitignored local env file, and only if they ask. If it's lost, `add_app_secret` issues another.
 
-A `spa` also needs its origin (such as `https://app.example.com`) in the tenant's **Allowed origins**, which only the dashboard sets: https://app.authalla.com → Tenants → (tenant) → General → Allowed origins.
+A `spa` also needs its origin (such as `https://app.example.com`) in the tenant's **Allowed origins**: add each one with `add_allowed_origin`. Once the tenant has one, only the listed origins are allowed, so check `list_allowed_origins` and include every browser app on the tenant, local development too (such as `http://localhost:3000`).
 
 **Done when** `get_app` shows the redirect and logout URIs and scopes the app will use, and the user has saved the secret (confidential apps).
 
@@ -135,5 +135,5 @@ Tell the user:
 - What was configured: theme, custom domain and status, sender address and status, social logins.
 - The app's name, `client_id` and type, its redirect and logout URIs.
 - Files created or changed, and the environment variables to set.
-- Anything left pending (DNS records, a social login secret to paste, allowed origins), with where to finish it.
+- Anything left pending (DNS records, a social login secret to paste), with where to finish it.
 - How to test: run the app, sign in, sign out, then sign in again in a private window.

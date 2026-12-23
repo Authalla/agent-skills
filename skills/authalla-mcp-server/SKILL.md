@@ -3,7 +3,7 @@ name: authalla-mcp-server
 description: Protect your own MCP server with Authalla, so users sign in and approve Claude, ChatGPT and other AI agents before they can call its tools. Use when adding sign-in or OAuth to an MCP server, or registering an MCP server as an Authalla resource server.
 metadata:
   author: authalla
-  version: "1.0.0"
+  version: "1.0.1"
 allowed-tools: Bash, AskUserQuestion, Read, Glob, Grep, Edit, Write
 ---
 
@@ -56,7 +56,7 @@ Propose a **scope prefix** (short, lowercase, such as `crm`; it can't be changed
 
 ### 4. Configure Authalla
 
-1. Pick the tenant whose users will sign in (`list_tenants`; ask if there are several). Note its **issuer** URL: every `ISSUER` below is this value.
+1. Pick the tenant whose users will sign in (`list_tenants`; ask if there are several), and pass its ID as `tenant_id` on every later call that takes one. Note its **issuer** URL: every `ISSUER` below is this value.
 2. `create_resource_server` with the identifier, a name users will recognise (it appears as "Claude wants access to <name>") and the prefix. Then `add_resource_server_scope` for each scope, with `grant_to_all_users` as agreed.
 3. AI agents connect with **Client ID Metadata Documents**, which are off on new tenants. If the result says so, tell the user that turning it on lets any agent start a sign-in on this tenant, and that users still sign in and approve it on the consent screen. With their OK, set `allow_client_id_metadata_documents` with `update_tenant`. If they decline, tell them Claude and ChatGPT can't connect until it's on, and stop after step 5.
 
