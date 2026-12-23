@@ -105,13 +105,18 @@ Call `create_app` with the name, tenant, type, `redirect_uris` and `allowed_logo
 
 If the secret is lost, `add_app_secret` issues another.
 
-**Allowed origins.** A `spa` also needs its origin, such as `https://app.example.com`, in the tenant's allowed origins. As soon as the tenant has one allowed origin, every origin that isn't listed is refused. Check `list_allowed_origins`, then call `add_allowed_origin` for each missing origin of every browser app on the tenant. Include local development origins, such as `http://localhost:3000`.
+**Allowed origins.** A `spa` calls Authalla from the browser, so the tenant must allow its origin, such as `http://localhost:3000`. Call `list_allowed_origins`:
+
+- **The list has origins, but not this one.** Add it with `add_allowed_origin`.
+- **The list is empty.** Leave it empty. The tenant then normally allows the origins of its apps' redirect URIs. The port counts here, so register this app's redirect URI with the port it runs on. Adding a first origin ends that, and shuts out every other browser app whose origin isn't on the list.
+
+The exception is a list someone emptied in the dashboard, which allows no origin but looks the same here. So if the list is empty, add origins only if the browser reports a CORS error in step 7, and then add those of the tenant's other browser apps too.
 
 **Done when** all of these are true:
 
 - `get_app` shows the redirect URIs, logout URIs and scopes the app will use.
 - For a confidential app, the secret is in a git-ignored local env file (development), or the user has saved it (production).
-- For a `spa`, `list_allowed_origins` shows the origin of this app.
+- For a `spa`, `list_allowed_origins` shows the origin of this app, or the list is empty and the app's redirect URI has the app's origin, port included.
 
 ### 5. Match the sign-in page to the app
 
