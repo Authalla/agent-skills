@@ -1,6 +1,6 @@
 # Implement the Authalla integration
 
-Sections 1 and 2 come before you create the app in Authalla (SKILL.md step 4). Sections 3 to 5 come after it.
+Sections 1 and 2 come before you create the app in Authalla (SKILL.md step 4). Sections 3 to 5 come after it (step 6).
 
 Read the user's codebase before you write any integration code. Use a maintained OAuth2/OIDC library for the stack, and configure it with the tenant's issuer.
 
@@ -60,6 +60,10 @@ Present the approach in this format:
 **Sessions:** none
 **Protected routes:** /dashboard/*, /settings
 **Approach:** Auth.js v5 with Authalla as an OIDC provider; middleware protects /dashboard and /settings
+**Sign-in page:** matches your app, light and dark (follows the system setting)
+- Brand #0F766E, dark #2DD4BF (`--primary` in app/globals.css)
+- Page #FAFAF9, dark #0C0A09; card #FFFFFF, dark #1C1917
+- Rounded corners, Inter, logo from public/logo.svg
 
 Shall I proceed?
 ```

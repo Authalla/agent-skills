@@ -1,6 +1,6 @@
 ---
 name: authalla
-description: Add Authalla sign-in to an app. Configures the Authalla tenant (branding, custom domain, sender address, social login), creates the OAuth2 app, then analyzes the codebase and implements an OAuth 2.1 / OIDC integration. Use when adding Authalla login to an app.
+description: Add Authalla sign-in to an app. Analyzes the codebase, creates the OAuth2 app, themes the sign-in page to match the app's own colors, logo and light/dark modes, and implements an OAuth 2.1 / OIDC integration. Also sets up a custom domain, sender address and social login. Use when adding Authalla login to an app.
 metadata:
   author: authalla
   version: "2.1.0"
@@ -23,7 +23,7 @@ The tools' schemas describe every parameter. This file gives the order of the st
 
 ## Steps
 
-Get sign-in working first (steps 1 to 6). Then offer the optional setup in step 7. Do a part of step 7 earlier only if the user asked for it.
+Get sign-in working first, with a sign-in page that matches the app (steps 1 to 7). Then offer the optional setup in step 8. Do a part of step 8 earlier only if the user asked for it.
 
 ### 1. Connect the Authalla MCP server
 
@@ -59,8 +59,8 @@ To create a tenant, call `create_tenant`:
 Then compare `get_tenant` with what the user wants, and correct it with `update_tenant`:
 
 - **Registration.** Users can sign up themselves, or someone must create them first with `create_user`.
-- **Product name.** Users see this name in sign-in emails, such as `Acme`. If it isn't set, they see the tenant's name.
-- **Authentication methods.** The methods are `magic_link` and `passkeys`. `magic_link` sends one email with a one-time code and a link. `auth_methods` replaces the whole list. With an empty list, users can sign in only through a connection, which is social login or enterprise SSO. Social login is not a method. It works while the tenant has an enabled connection (step 7).
+- **Product name.** Users see this name in sign-in emails, such as `Acme`. If it isn't set, they see the tenant's name. Step 5 sets it from the app.
+- **Authentication methods.** The methods are `magic_link` and `passkeys`. `magic_link` sends one email with a one-time code and a link. `auth_methods` replaces the whole list. With an empty list, users can sign in only through a connection, which is social login or enterprise SSO. Social login is not a method. It works while the tenant has an enabled connection (step 8).
 
 If users are moving from another provider, create them with `create_user`. To keep their old user IDs, provision them through SCIM instead. Apps receive SCIM's `externalId` as the `external_id` claim if the app allows and requests the `external_id` scope. See https://docs.authalla.com/docs/scim.
 
@@ -68,7 +68,7 @@ If users are moving from another provider, create them with `create_user`. To ke
 
 ### 3. Agree the approach
 
-Read [integration.md](integration.md) and do its sections 1 and 2: read the codebase, then propose an approach. The library you choose decides the redirect URI, so settle it before you create the app.
+Read [integration.md](integration.md) and do its sections 1 and 2: read the codebase, then propose an approach. As part of reading the codebase, do section 1 of [branding.md](branding.md), so that the proposal includes the theme. The library you choose decides the redirect URI, so settle it before you create the app.
 
 **Done when** the user has confirmed the approach, and you know:
 
@@ -76,6 +76,7 @@ Read [integration.md](integration.md) and do its sections 1 and 2: read the code
 - the application type, from the table in step 4
 - the redirect URI and logout URI, exactly as the library sends them
 - the local URL and port the app runs on
+- the theme for the sign-in page, or that the user wants to skip it
 
 ### 4. Create the app
 
@@ -112,13 +113,19 @@ If the secret is lost, `add_app_secret` issues another.
 - For a confidential app, the secret is in a git-ignored local env file (development), or the user has saved it (production).
 - For a `spa`, `list_allowed_origins` shows the origin of this app.
 
-### 5. Write the integration
+### 5. Match the sign-in page to the app
+
+Do section 2 of [branding.md](branding.md) with the theme the user confirmed. Do it before the user signs in for the first time, so that the first sign-in page they see looks like their app.
+
+**Done when** `get_theme` returns the confirmed theme, or the user chose to skip it.
+
+### 6. Write the integration
 
 Do sections 3 to 5 of [integration.md](integration.md): read the discovery document, write the code and audit it.
 
 **Done when** the security audit in integration.md passes.
 
-### 6. Prove that sign-in works
+### 7. Prove that sign-in works
 
 1. Start the app and request a protected page or the sign-in route. Check that the redirect goes to the issuer's authorization endpoint with the app's `client_id` and `redirect_uri`, `code_challenge_method=S256`, `state` and `nonce`.
 2. Ask the user to sign in through the app in their browser, then sign out. End your turn and wait for the result. The dashboard's onboarding page, https://app.authalla.com/onboarding, shows each step as it happens and why one failed.
@@ -126,31 +133,9 @@ Do sections 3 to 5 of [integration.md](integration.md): read the discovery docum
 
 **Done when** the user has signed in through the app, sees their own account in it, and has signed out. If they can't test now, say in the summary that sign-in is untested.
 
-### 7. Offer the optional setup
+### 8. Offer the optional setup
 
-Ask which of these the user wants: branding, a custom domain, a sender address or social login. Skip the rest.
-
-#### Branding
-
-Ask the user for their colors as hex values. Don't take them from the user's website.
-
-`get_theme` shows the current theme. `update_theme` changes only the fields you pass:
-
-- **Colors.** Set the brand color, page background and card background. For separate dark mode colors, set `color_mode` to `light_dark` and pass the `dark_*` fields.
-- **Corner style and font.**
-- **Default language.** It applies to the sign-in pages and emails. An app's `ui_locales` overrides it.
-
-To add a logo or tab icon:
-
-1. Call `create_logo_upload_url`.
-2. Upload the file with the `curl` command it returns.
-3. Pass the returned URL to `update_theme`, as `logo_url` for a logo or `icon_url` for a tab icon.
-
-You can also pass the URL of a public https image. SVG is not accepted.
-
-Reference: https://docs.authalla.com/docs/branding
-
-**Done when** `get_theme` shows the colors, logo and tab icon the user gave you.
+Ask which of these the user wants: a custom domain, a sender address or social login. Skip the rest.
 
 #### Custom domain
 
@@ -170,7 +155,7 @@ For these reasons, they should add the domain before real users sign up.
    - `pending`: the DNS change isn't visible yet. This takes minutes, sometimes hours. Offer to check again.
    - `error`: the record is wrong or proxied.
 
-When the status is `active`, change the issuer in the app's config to `https://{custom domain}`, then repeat step 6. Until then, leave the app on its current issuer.
+When the status is `active`, change the issuer in the app's config to `https://{custom domain}`, then repeat step 7. Until then, leave the app on its current issuer.
 
 Reference: https://docs.authalla.com/docs/tenant-custom-domains
 
@@ -203,12 +188,12 @@ Reference for both: https://docs.authalla.com/docs/sso-connections
 
 **Done when** `list_social_logins` shows each chosen provider with status `active`, or the user chose to finish it in the dashboard.
 
-### 8. Summarize
+### 9. Summarize
 
 Tell the user:
 
 - The tenant's name and ID, the issuer URL, and the discovery URL (`{issuer}/.well-known/openid-configuration`).
-- What you configured, such as the theme, the custom domain and its status, the sender address and its status, and the social logins.
+- What you configured, such as the theme and which files its values came from, the custom domain and its status, the sender address and its status, and the social logins.
 - The app's name, `client_id`, type, redirect URIs and logout URIs.
 - The files you created or changed, and the environment variables to set.
 - Anything still pending, such as DNS records or a social login secret to paste, and where to finish it.

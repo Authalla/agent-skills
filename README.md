@@ -29,7 +29,7 @@ The `authalla-protect-mcp` skill was called `authalla-mcp-server` before. If you
 
 ### authalla
 
-Set up Authalla authentication for your app through a guided interactive flow. Configures your tenant (branding, custom domain, email, social login), creates your app, then writes and audits a secure OAuth 2.1 / OIDC integration for your stack.
+Set up Authalla authentication for your app through a guided interactive flow. Creates your app, themes the sign-in page to match your app's colors, logo and light/dark modes, then writes and audits a secure OAuth 2.1 / OIDC integration for your stack. It can also set up a custom domain, sender address and social login.
 
 **Prerequisites:**
 - An Authalla account ([sign up](https://authalla.com))
