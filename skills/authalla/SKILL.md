@@ -9,76 +9,110 @@ allowed-tools: Bash, AskUserQuestion, Read, Glob, Grep, Edit, Write
 
 # Authalla
 
-Authalla is a hosted OAuth2/OIDC provider. Each **tenant** is one issuer with its own users, sign-in page and apps, at `https://{tenant-id}.authalla.com` (or a custom domain). An **app** is an OAuth2 client of a tenant; its ID is the `client_id`.
+Authalla is a hosted OAuth2/OIDC provider. A **tenant** is one issuer with its own users, sign-in page and apps. Its address is `https://{tenant-id}.authalla.com` or a custom domain. An **app** is an OAuth2 client of a tenant, and the app's ID is the `client_id`.
 
-You configure Authalla through the Authalla MCP tools, then write the integration in the user's code. To protect the user's own MCP server with Authalla, use the `authalla-mcp-server` skill instead.
+Configure Authalla through the Authalla MCP tools, then write the integration in the user's code. To protect the user's own MCP server with Authalla, use the `authalla-protect-mcp` skill instead.
 
-Steps 3–6 are optional: ask before each, and skip what the user declines. The MCP tools' own schemas describe every parameter; this file covers order and the gotchas. For anything the tools don't cover, send the user to the dashboard at https://app.authalla.com.
+The tools' schemas describe every parameter. This file gives the order of the steps and what the schemas don't tell you. If no tool covers something, send the user to the dashboard at https://app.authalla.com.
 
 ## Steps
 
+Steps 3 to 6 are optional. Ask before each one, and skip it if the user declines.
+
 ### 1. Connect the Authalla MCP server
 
-Check for the Authalla MCP tools (`get_me`, `list_tenants`, `create_app`; with the Claude Code plugin their names end in these, such as `mcp__plugin_authalla_authalla__get_me`). If they're there, go on.
+Look for the Authalla MCP tools, such as `get_me`, `list_tenants` and `create_app`. The Claude Code plugin adds a prefix to their names, as in `mcp__plugin_authalla_authalla__get_me`. If you have the tools, go to step 2.
 
-If they're missing and you aren't Claude Code, leave the `claude` command alone: send the user to https://docs.authalla.com/docs/mcp-server to add the server to their agent, then stop. On claude.ai or in Cowork, they connect it from the plugin's **Connectors** tab.
+**If you aren't Claude Code**, don't run the `claude` command. Send the user to https://docs.authalla.com/docs/mcp-server to add the server to their agent, then stop. On claude.ai or in Cowork, the user connects it from the plugin's **Connectors** tab.
 
-In Claude Code, run `claude mcp list` and look for an Authalla server (`https://api.authalla.com/mcp`). You can't sign in for the user; they do it from `/mcp`:
+**If you are Claude Code**, run `claude mcp list` and look for a server with the URL `https://api.authalla.com/mcp`. Only the user can sign in to it. What to do depends on its status:
 
-- **Needs authentication**, usually `plugin:authalla:authalla` from the Authalla plugin: tell the user to run `/mcp`, pick that server, choose **Authenticate**, then sign in to Authalla in the browser and approve the access. End your turn and ask them to tell you when they've signed in. The tools then appear in this session, without a restart.
-- **Any other status** (failed, disabled, or connected but without tools in this session): tell the user to run `/mcp`, pick the server and fix it there with **Reconnect** or **Enable**. If it was added after this session started, they start a new session instead.
-- **Not listed**: the user needs an Authalla account (sign up at https://authalla.com). Then add the server:
+- **Needs authentication.** The server is usually `plugin:authalla:authalla`, from the Authalla plugin. Tell the user to run `/mcp`, pick that server and choose **Authenticate**, then sign in to Authalla in the browser and approve the access. Ask them to tell you when they've signed in, and end your turn. The tools then appear in this session, without a restart.
+- **Any other status**, such as failed, disabled, or connected but without tools in this session. Tell the user to run `/mcp`, pick the server and choose **Reconnect** or **Enable**. If the server was added after this session started, they need to start a new session instead.
+- **Not listed.** The user needs an Authalla account, which they can create at https://authalla.com. Then add the server:
 
   ```bash
   claude mcp add --transport http authalla https://api.authalla.com/mcp
   ```
 
-  This session can't see a server added after it started. Tell the user to start a new Claude Code session in this project, run `/mcp`, pick `authalla`, choose **Authenticate**, then sign in and approve. Then stop.
+  This session can't see a server added after it started. Tell the user to start a new Claude Code session in this project, run `/mcp`, pick `authalla`, choose **Authenticate**, then sign in and approve the access. Then stop.
 
 **Done when** `get_me` returns the user and their account.
 
 ### 2. Pick the tenant
 
-`get_me` lists the account's tenants; every account starts with one. Ask which to use, or `create_tenant` for a new one (for example one per environment). A tenant's ID is permanent and is its sign-in address (`https://{id}.authalla.com`), so ask whether the user wants to choose it: an adjective and two nouns such as `brave-otter-lantern`, passed as `id`; omitted, it is random. A new tenant allows sign-ups unless `allow_registration` is false, and signs users in with email and passkeys. Pass the chosen tenant's ID as `tenant_id` on every later call that takes one: the server remembers no selection between calls.
+`get_me` lists the account's tenants. Every account starts with one. Ask the user which tenant to use, or whether to create a new one, for example one per environment.
 
-Check `get_tenant` against what the user wants and fix it with `update_tenant`:
+Pass the chosen tenant's ID as `tenant_id` on every later call that takes one. The server remembers no selection between calls.
 
-- **Registration**: whether users can sign up themselves, or must be created first (`create_user`). Users moving from another provider are created with `create_user`; to carry over their old user ID, provision them through SCIM instead, whose `externalId` reaches apps as the `external_id` claim when the app allows and requests the `external_id` scope: https://docs.authalla.com/docs/scim.
-- **Product name**: the name users see in sign-in emails, such as `Acme`. Unset, they see the tenant's name.
-- **Authentication methods**: `magic_link` (email sign-in: one email with a one-time code and a link) and `passkeys`. `auth_methods` replaces the whole list; an empty list leaves sign-in to connections only (social or enterprise SSO). Social login is not a method; it works while the tenant has an enabled connection (step 6).
+To create a tenant, call `create_tenant`:
 
-**Done when** the tenant is chosen and its registration, product name and methods are what the user asked for.
+- **Tenant ID.** The ID is permanent and is part of the sign-in address, `https://{id}.authalla.com`. Ask whether the user wants to choose it. If they do, pass an adjective and two nouns as `id`, such as `brave-otter-lantern`. If you omit `id`, Authalla picks a random one.
+- **Defaults.** A new tenant allows sign-ups unless you set `allow_registration` to false. Its users sign in with email and passkeys.
+
+Then compare `get_tenant` with what the user wants, and correct it with `update_tenant`:
+
+- **Registration.** Users can sign up themselves, or someone must create them first with `create_user`.
+- **Product name.** Users see this name in sign-in emails, such as `Acme`. If it isn't set, they see the tenant's name.
+- **Authentication methods.** The methods are `magic_link` and `passkeys`. `magic_link` sends one email with a one-time code and a link. `auth_methods` replaces the whole list. With an empty list, users can sign in only through a connection, which is social login or enterprise SSO. Social login is not a method. It works while the tenant has an enabled connection (step 6).
+
+If users are moving from another provider, create them with `create_user`. To keep their old user IDs, provision them through SCIM instead. Apps receive SCIM's `externalId` as the `external_id` claim if the app allows and requests the `external_id` scope. See https://docs.authalla.com/docs/scim.
+
+**Done when** you have the tenant's ID, and its registration, product name and methods are what the user asked for.
 
 ### 3. Branding
 
-Ask the user for their colors as hex values; read them from the user, not from their website. `get_theme` shows the current theme, and `update_theme` changes only the fields passed: a brand color, page background and card background, plus corner style, font and default language. The default language applies to the sign-in emails as well as the pages; an app's `ui_locales` still wins. For separate dark-mode colors, set `color_mode` to `light_dark` with the `dark_*` fields.
+Ask the user for their colors as hex values. Don't take them from the user's website.
 
-For a logo or tab icon: `create_logo_upload_url`, upload the file with the `curl` command it gives, then pass the returned URL to `update_theme` as `logo_url` for a logo or `icon_url` for the tab icon. A public https image URL works too. SVG is not accepted.
+`get_theme` shows the current theme. `update_theme` changes only the fields you pass:
+
+- **Colors.** Set the brand color, page background and card background. For separate dark mode colors, set `color_mode` to `light_dark` and pass the `dark_*` fields.
+- **Corner style and font.**
+- **Default language.** It applies to the sign-in pages and emails. An app's `ui_locales` overrides it.
+
+To add a logo or tab icon:
+
+1. Call `create_logo_upload_url`.
+2. Upload the file with the `curl` command it returns.
+3. Pass the returned URL to `update_theme`, as `logo_url` for a logo or `icon_url` for a tab icon.
+
+You can also pass the URL of a public https image. SVG is not accepted.
 
 Reference: https://docs.authalla.com/docs/branding
 
-**Done when** `get_theme` shows the user's colors, logo and tab icon.
+**Done when** `get_theme` shows the colors, logo and tab icon the user gave you.
 
 ### 4. Custom domain
 
-A custom domain such as `auth.example.com` serves the sign-in pages and OAuth2 endpoints, and becomes the **issuer**: the `iss` claim and discovery URL move to it, and sessions on it are separate from the default host. One per tenant; use a subdomain, since the apex of a domain usually can't take a CNAME.
+A custom domain, such as `auth.example.com`, serves the sign-in pages and OAuth2 endpoints. It also becomes the **issuer**, so the `iss` claim and discovery URL change to it. A tenant can have one custom domain. Use a subdomain, because the apex of a domain usually can't have a CNAME record.
 
-1. `create_custom_domain` with the domain and tenant. It returns a CNAME record.
-2. Show the record and ask which DNS provider they use. Any proxy/CDN toggle on the record must be off (Cloudflare: "DNS only", grey cloud), since Authalla issues the certificate itself.
-3. When they've added it, `verify_custom_domain`, and read `status` with `get_custom_domain`: `active` is done; `pending` means DNS hasn't propagated yet (minutes, sometimes hours), so offer to check again; `error` means the record is wrong or proxied.
+1. Call `create_custom_domain` with the domain and tenant. It returns a CNAME record.
+2. Show the user the record and ask which DNS provider they use. Any proxy or CDN setting on the record must be off, because Authalla issues the certificate itself. In Cloudflare, that setting is "DNS only", with a grey cloud.
+3. When the user has added the record, call `verify_custom_domain`, then read `status` with `get_custom_domain`:
+   - `active`: the domain works.
+   - `pending`: the DNS change isn't visible yet. This takes minutes, sometimes hours. Offer to check again.
+   - `error`: the record is wrong or proxied.
+
+If the user finishes this later, use the default issuer, `https://{tenant-id}.authalla.com`, in the integration. Tell them what switching later involves:
+
+- They have to change the issuer in the app's config.
+- Passkeys work only on the host where they were created, so passkeys created on `{tenant-id}.authalla.com` stop working.
+- Sessions don't carry over, so everyone has to sign in again.
+
+For these reasons, they should add the domain before real users sign up.
 
 Reference: https://docs.authalla.com/docs/tenant-custom-domains
 
-**Done when** the status is `active`, or the user chose to finish it later. In that case the integration uses the default `{tenant-id}.authalla.com` issuer, and switching later means changing the issuer in the app's config. Tell them switching also costs their users: passkeys are bound to the host they were created on, so ones made on `{tenant-id}.authalla.com` stop working on the custom domain, and sessions don't carry over, so everyone signs in again. A domain they will want is best added before real users sign up.
+**Done when** the status is `active`, or the user chose to finish it later.
 
 ### 5. Sender address
 
-Sign-in emails come from Authalla's address (`noreply@authalla-mail.com`) until the tenant sends from one of the account's **sender addresses**, such as `hi@example.com`. Sender addresses belong to the account, so several tenants can share one. The display name is the tenant's product name (step 2).
+Sign-in emails come from `noreply@authalla-mail.com` until the tenant has its own **sender address**, such as `hi@example.com`. Sender addresses belong to the account, so several tenants can use the same one. The display name in the emails is the tenant's product name (step 2).
 
-1. `add_sender_address` with the address. It returns DNS records for the domain: a `_authalla` TXT that proves ownership, and the records that authenticate its mail (SPF, DKIM, DMARC).
-2. Show them as returned, with names relative to the domain (`_authalla` on `example.com` is `_authalla.example.com`).
-3. When they've added them, `verify_sender_address`. It reports `verified` or `pending` with each record's `Found` state; re-check the missing ones.
-4. Once `verified`, `set_tenant_sender_address` with the tenant and address.
+1. Call `add_sender_address` with the address. It returns DNS records for the domain: a `_authalla` TXT record that proves ownership, and the SPF, DKIM and DMARC records that authenticate its mail.
+2. Show the user the records exactly as returned. Explain that the names are relative to the domain, so `_authalla` on `example.com` is `_authalla.example.com`.
+3. When the user has added the records, call `verify_sender_address`. It returns `verified` or `pending`, and a `Found` state for each record. If any are missing, ask the user to check those records, then verify again.
+4. When the status is `verified`, call `set_tenant_sender_address` with the tenant and address.
 
 Reference: https://docs.authalla.com/docs/custom-email
 
@@ -86,14 +120,15 @@ Reference: https://docs.authalla.com/docs/custom-email
 
 ### 6. Social login
 
-Providers: `google`, `github`, `microsoft`, `facebook`, `linkedin`, `x`, `discord`, one per tenant each. For each provider the user picks:
+The providers are `google`, `github`, `microsoft`, `facebook`, `linkedin`, `x` and `discord`. A tenant can have one connection per provider. For each provider the user picks:
 
-1. `get_social_login_redirect_uri`, and give the user that URL to register in the provider's developer console as the OAuth redirect/callback URL. They get a client ID and secret.
-2. `create_social_login` with `provider_type` and `client_id`. Ask whether they want to share the client secret in chat. If yes, pass it. If not, omit it: the login is created disabled, and the response has a dashboard link where they paste the secret and enable it.
+1. Call `get_social_login_redirect_uri` and give the user the URL. They register it in the provider's developer console as the OAuth redirect or callback URL, and get a client ID and secret.
+2. Ask whether they want to share the client secret in chat.
+3. Call `create_social_login` with `provider_type` and `client_id`, and the secret if they shared it. Without the secret, the social login is created disabled. The response then has a dashboard link where the user pastes the secret and enables it.
 
-Reference: https://docs.authalla.com/docs/sso-connections
+Enterprise SSO connects a company's own OIDC or SAML identity provider, chosen by email domain. It is set up only in the dashboard.
 
-Enterprise SSO (a company's own OIDC or SAML identity provider, reached by email domain) is set up in the dashboard only; same reference.
+Reference for both: https://docs.authalla.com/docs/sso-connections
 
 **Done when** `list_social_logins` shows each chosen provider with status `active`, or the user chose to finish it in the dashboard.
 
@@ -105,35 +140,39 @@ Ask what kind of application it is, and its URLs:
 | --- | --- | --- |
 | Server-rendered web app, or SPA with its own backend handling login | `web` | confidential (has a secret) |
 | Browser-only SPA | `spa` | public (PKCE, no secret) |
-| Mobile or desktop app | `native` | public |
+| Mobile or desktop app | `native` | public (PKCE, no secret) |
 | Machine-to-machine service, no users | `backend` | `client_credentials` only |
 
-`create_app` with the name, tenant, type, `redirect_uris` and `allowed_logout_uris`:
+Call `create_app` with the name, tenant, type, `redirect_uris` and `allowed_logout_uris`:
 
-- **Redirect URIs** match exactly, except that an `http` loopback one (`localhost`, `127.0.0.1`, `[::1]`) matches any port: `http://localhost/callback` covers `http://localhost:3000/callback`. Host and path must still match.
-- **Logout URIs** match exactly, port included: register the local one as the app sends it, such as `http://localhost:3000/`.
-- **Scopes** default to `openid profile email`. For refresh tokens the app requests `offline_access` at sign-in; it needs no app setting. Any other scope must be in the app's `scopes`: ones it isn't allowed are dropped without an error.
-- **`require_consent`**: set it when users should approve the app's access on a consent screen first, such as for a third-party app.
+- **Redirect URIs** must match exactly, except for the port of an `http` loopback URI (`localhost`, `127.0.0.1` or `[::1]`). For example, `http://localhost/callback` also covers `http://localhost:3000/callback`.
+- **Logout URIs** must match exactly, including the port. Register the local one exactly as the app sends it, such as `http://localhost:3000/`.
+- **Scopes** default to `openid profile email`. To get refresh tokens, the app requests `offline_access` at sign-in, which needs no setting here. Add any other scope to the app's `scopes`. Authalla drops scopes the app isn't allowed, without an error.
+- **`require_consent`** shows users a consent screen before the app gets access. Set it for a third-party app, for example.
 
-For confidential apps the result contains the **client secret, shown once**. Tell the user to save it now in their secret store. Write it only into a gitignored local env file, and only if they ask. If it's lost, `add_app_secret` issues another.
+**Client secret.** For a confidential app, the result contains the client secret, which is **shown only once**. Tell the user to save it in their secret store now. Write it to a file only if they ask, and only to a local env file that git ignores. If the secret is lost, `add_app_secret` issues another.
 
-A `spa` also needs its origin (such as `https://app.example.com`) in the tenant's **Allowed origins**: add each one with `add_allowed_origin`. Once the tenant has one, only the listed origins are allowed, so check `list_allowed_origins` and include every browser app on the tenant, local development too (such as `http://localhost:3000`).
+**Allowed origins.** A `spa` also needs its origin, such as `https://app.example.com`, in the tenant's allowed origins. As soon as the tenant has one allowed origin, every origin that isn't listed is refused. Check `list_allowed_origins`, then call `add_allowed_origin` for each missing origin of every browser app on the tenant. Include local development origins, such as `http://localhost:3000`.
 
-**Done when** `get_app` shows the redirect and logout URIs and scopes the app will use, and the user has saved the secret (confidential apps).
+**Done when** all of these are true:
+
+- `get_app` shows the redirect URIs, logout URIs and scopes the app will use.
+- For a confidential app, the user has saved the secret.
+- For a `spa`, `list_allowed_origins` shows its production and local origins.
 
 ### 8. Implement the integration
 
-Read [integration.md](integration.md) and follow it: it analyzes the codebase, writes the code under Authalla's OAuth 2.1 security policy, and audits it.
+Read [integration.md](integration.md) and follow it. It covers analyzing the codebase, writing the code under Authalla's OAuth 2.1 security policy, and auditing the result.
 
-**Done when** integration.md's security audit passes.
+**Done when** the security audit in integration.md passes.
 
 ### 9. Summarize
 
 Tell the user:
 
-- Tenant name and ID, issuer URL, and discovery URL (`{issuer}/.well-known/openid-configuration`).
-- What was configured: theme, custom domain and status, sender address and status, social logins.
-- The app's name, `client_id` and type, its redirect and logout URIs.
-- Files created or changed, and the environment variables to set.
-- Anything left pending (DNS records, a social login secret to paste), with where to finish it.
+- The tenant's name and ID, the issuer URL, and the discovery URL (`{issuer}/.well-known/openid-configuration`).
+- What you configured: the theme, the custom domain and its status, the sender address and its status, and the social logins.
+- The app's name, `client_id`, type, redirect URIs and logout URIs.
+- The files you created or changed, and the environment variables to set.
+- Anything still pending, such as DNS records or a social login secret to paste, and where to finish it.
 - How to test: run the app, sign in, sign out, then sign in again in a private window.

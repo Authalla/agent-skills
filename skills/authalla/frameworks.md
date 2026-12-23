@@ -1,6 +1,6 @@
 # Framework setups
 
-Starting points for common stacks. Each one points the library at the issuer and lets it read the discovery document. Check the library's current docs for the installed version before copying; APIs shift between major versions.
+These are starting points for common stacks. In each one, you give the library the issuer and it reads the discovery document. Library APIs change between major versions, so check the docs for the installed version before you copy the code.
 
 ## Next.js (Auth.js v5)
 
@@ -23,11 +23,16 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 })
 ```
 
-- The redirect URI to register on the app is `{app URL}/api/auth/callback/authalla`.
-- Env: the three `AUTH_AUTHALLA_*` names are the ones Auth.js reads for a provider with id `authalla`, plus `AUTH_SECRET` (generate it with `npx auth secret`).
-- Session: the default JWT strategy, chosen because it needs no database. The session is an `HttpOnly` cookie encrypted with `AUTH_SECRET`, and this config puts the profile in it, no tokens. An app that calls an API with the access token copies the tokens in the `jwt` callback, where they stay encrypted; if the app already has a database with an Auth.js adapter, `session: { strategy: "database" }` keeps them server-side instead.
-- Sign-out: build the end-session URL (`client_id` and `post_logout_redirect_uri`) in a server action, call `signOut({ redirectTo: endSessionUrl })`, and add a `redirect` callback that allows the issuer's origin.
-- Protect routes with `auth` in `proxy.ts` on Next.js 16 (`export { auth as proxy } from "@/auth"`), or in `middleware.ts` on Next.js 15 and earlier (`export { auth as middleware } from "@/auth"`). Next.js 16 renamed the file and deprecated `middleware.ts`. Add an `authorized` callback that returns `!!auth` so signed-out users are sent to sign in. Also check `auth()` in server actions and route handlers, which a matcher can miss. Pages Router apps use `auth()` in `getServerSideProps`.
+- **Redirect URI.** Register `{app URL}/api/auth/callback/authalla` on the app.
+- **Environment variables.** Auth.js reads the three `AUTH_AUTHALLA_*` names for a provider with the id `authalla`. It also needs `AUTH_SECRET`, which you generate with `npx auth secret`.
+- **Session.** This config uses the default JWT strategy, because it needs no database. The session is an `HttpOnly` cookie encrypted with `AUTH_SECRET`. It contains the profile and no tokens.
+- **Tokens.** If the app calls an API with the access token, copy the tokens into the session in the `jwt` callback, where they stay encrypted. If the app already has a database with an Auth.js adapter, use `session: { strategy: "database" }` to keep them on the server instead.
+- **Sign-out.** In a server action, build the end-session URL with `client_id` and `post_logout_redirect_uri`, then call `signOut({ redirectTo: endSessionUrl })`. Add a `redirect` callback that allows the issuer's origin.
+- **Route protection.** Export `auth` from the file for the app's Next.js version. Next.js 16 renamed `middleware.ts` to `proxy.ts` and deprecated the old name.
+  - Next.js 16: `export { auth as proxy } from "@/auth"` in `proxy.ts`
+  - Next.js 15 and earlier: `export { auth as middleware } from "@/auth"` in `middleware.ts`
+
+  Add an `authorized` callback that returns `!!auth`, so that signed-out users are sent to sign in. Also check `auth()` in server actions and route handlers, because a matcher can miss them. In Pages Router apps, use `auth()` in `getServerSideProps`.
 
 ## Express / Node.js (openid-client v6)
 
@@ -72,7 +77,7 @@ app.get("/callback", async (req, res) => {
 })
 ```
 
-Sign-out: destroy the session, then redirect to `client.buildEndSessionUrl(config, { client_id, post_logout_redirect_uri })`.
+To sign the user out, destroy the session, then redirect to `client.buildEndSessionUrl(config, { client_id, post_logout_redirect_uri })`.
 
 ## React SPA (oidc-client-ts / react-oidc-context)
 
@@ -95,7 +100,7 @@ const oidcConfig = {
 }
 ```
 
-The app is a public client: no secret, PKCE on (the library's default). Its origin must be in the tenant's Allowed origins (SKILL.md step 7). Guard routes with a component that calls `signinRedirect()` when `useAuth().isAuthenticated` is false.
+The app is a public client, so it has no secret. The library uses PKCE by default. Add the app's origin to the tenant's allowed origins, as in step 7 of [SKILL.md](SKILL.md). Protect routes with a component that calls `signinRedirect()` when `useAuth().isAuthenticated` is false.
 
 ## Go (coreos/go-oidc + golang.org/x/oauth2)
 
@@ -152,8 +157,13 @@ def callback():
     return redirect("/")
 ```
 
-Django uses `authlib.integrations.django_client` the same way.
+For Django, use `authlib.integrations.django_client` in the same way.
 
 ## Anything else
 
-Use the stack's maintained OIDC client library. With none available, implement Authorization Code + PKCE by hand: a `code_verifier` of 43–128 unreserved characters, `code_challenge = BASE64URL(SHA256(code_verifier))` sent with `code_challenge_method=S256`, and the `code_verifier` in the token request. Validate the ID token with a maintained JWT library against the `jwks_uri` (RS256).
+Use a maintained OIDC client library for the stack. If there isn't one, implement Authorization Code with PKCE yourself:
+
+1. Generate a `code_verifier` of 43 to 128 unreserved characters.
+2. Send `code_challenge = BASE64URL(SHA256(code_verifier))` with `code_challenge_method=S256` in the authorization request.
+3. Send the `code_verifier` in the token request.
+4. Validate the ID token (RS256) against the `jwks_uri` with a maintained JWT library.
