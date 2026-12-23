@@ -21,7 +21,9 @@ For other agents (Codex, Cursor, GitHub Copilot and more):
 npx skills add authalla/agent-skills
 ```
 
-Use one of the two. If you installed with `npx skills` before and move to the plugin, remove those skills first (`npx skills remove authalla authalla-mcp-server`), or Claude Code loads each skill twice.
+Use one of the two. If you installed with `npx skills` before and move to the plugin, remove those skills first (`npx skills remove authalla authalla-protect-mcp`), or Claude Code loads each skill twice.
+
+The `authalla-protect-mcp` skill was called `authalla-mcp-server` before. If you installed it with `npx skills` under the old name, remove that copy with `npx skills remove authalla-mcp-server`.
 
 ## Skills
 
@@ -35,7 +37,7 @@ Set up Authalla authentication for your app through a guided interactive flow. C
 
 **Usage:** once installed, your agent uses this skill when you ask it to set up Authalla authentication.
 
-### authalla-mcp-server
+### authalla-protect-mcp
 
 Protect your own MCP server with Authalla: users sign in and approve Claude, ChatGPT and other AI agents before they can call its tools. Registers the server as a resource server with its scopes, adds token verification to your code (TypeScript or Python MCP SDK), and walks you through connecting an agent.
 
